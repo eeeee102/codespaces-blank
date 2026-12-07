@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07121b">
+  <title>SKYLINE RUNNER — 3D 도시 액션</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #07121b;
+      color: #effaff;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+    }
+
+    * { box-sizing: border-box; }
+
+    body { margin: 0; overflow: hidden; }
+
+    canvas { display: block; width: 100%; height: 100%; }
+
+    #game { position: fixed; inset: 0; }
+
+    .hud {
+      position: fixed;
+      z-index: 2;
+      pointer-events: none;
+      text-shadow: 0 2px 14px #000b;
+    }
+
+    .brand { top: 26px; left: 30px; }
+    .brand strong { display: block; font-size: 15px; letter-spacing: .22em; }
+    .brand span { color: #89a7b6; font-size: 10px; letter-spacing: .2em; }
+
+    .mission {
+      top: 24px;
+      right: 28px;
+      min-width: 190px;
+      padding: 13px 16px;
+      border: 1px solid #d6f5ff24;
+      border-radius: 12px;
+      background: #07121baa;
+      backdrop-filter: blur(12px);
+      font-size: 12px;
+    }
+
+    .mission b { color: #8fe6ed; font-size: 14px; }
+    .mission div + div { margin-top: 5px; color: #aac1ca; }
+
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      z-index: 2;
+      width: 18px;
+      height: 18px;
+      border: 1px solid #d9fbffbb;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      box-shadow: 0 0 14px #75e9ef66;
+    }
+
+    #crosshair::before, #crosshair::after {
+      content: "";
+      position: absolute;
+      background: #d9fbffbb;
+    }
+
+    #crosshair::before { width: 4px; height: 1px; top: 8px; left: -5px; }
+    #crosshair::after { width: 4px; height: 1px; top: 8px; right: -5px; }
+
+    .bottom {
+      right: 28px;
+      bottom: 24px;
+      display: flex;
+      align-items: end;
+      gap: 18px;
+    }
+
+    .speed { text-align: right; }
+    .speed strong { display: block; font-size: 27px; font-variant-numeric: tabular-nums; }
+    .speed span, .hint { color: #9ab2bc; font-size: 10px; letter-spacing: .14em; }
+
+    .help {
+      position: fixed;
+      z-index: 3;
+      left: 28px;
+      bottom: 24px;
+      max-width: 330px;
+      padding: 14px 16px;
+      border: 1px solid #d6f5ff24;
+      border-radius: 12px;
+      background: #07121baa;
+      backdrop-filter: blur(12px);
+      transition: opacity .25s, transform .25s;
+    }
+
+    .help.hidden { opacity: 0; transform: translateY(8px); pointer-events: none; }
+    .help-title { margin-bottom: 9px; color: #8fe6ed; font-size: 10px; letter-spacing: .2em; }
+    .keys { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; font-size: 11px; color: #b7cbd2; }
+
+    kbd {
+      padding: 2px 5px;
+      border: 1px solid #8da7b044;
+      border-radius: 4px;
+      color: #e6f5f8;
+      font: inherit;
+      background: #ffffff0a;
+    }
+
+    #toast {
+      position: fixed;
+      z-index: 3;
+      top: 20%;
+      left: 50%;
+      color: #c9fcff;
+      font-size: 14px;
+      letter-spacing: .16em;
+      text-shadow: 0 2px 18px #00c8da99;
+      transform: translate(-50%, -8px);
+      opacity: 0;
+      transition: opacity .25s, transform .25s;
+      pointer-events: none;
+    }
+
+    #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    #loading {
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      display: grid;
+      place-items: center;
+      background: #07121b;
+      color: #8fe6ed;
+      font-size: 12px;
+      letter-spacing: .2em;
+      transition: opacity .5s;
+    }
+
+    #loading.done { opacity: 0; pointer-events: none; }
+
+    @media (max-width: 620px) {
+      .brand { top: 16px; left: 16px; }
+      .mission { top: 14px; right: 14px; min-width: 150px; padding: 10px 12px; }
+      .help { left: 14px; bottom: 14px; max-width: 255px; padding: 11px 12px; }
+      .bottom { right: 16px; bottom: 16px; }
+      .hint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+  <div id="loading">도시를 준비하는 중…</div>
+  <div class="hud brand"><strong>SKYLINE RUNNER</strong><span>AFTER DARK · CITY DISTRICT 04</span></div>
+  <div class="hud mission">
+    <b>신호 조각 <span id="score">0</span> / 10</b>
+    <div>옥상에 흩어진 에너지 신호를 모으세요</div>
+  </div>
+  <div id="crosshair"></div>
+  <div id="toast"></div>
+  <div class="hud bottom">
+    <div class="hint">H — 조작 안내</div>
+    <div class="speed"><strong id="speed">0</strong><span>KM/H</span></div>
+  </div>
+  <div id="help" class="help">
+    <div class="help-title">도시를 가로질러 보세요</div>
+    <div class="keys">
+      <span><kbd>W A S D</kbd></span><span>이동 · 공중 방향 조절</span>
+      <span><kbd>마우스 드래그</kbd></span><span>시점 회전</span>
+      <span><kbd>클릭</kbd></span><span>조준한 지점에 와이어 발사</span>
+      <span><kbd>Shift</kbd></span><span>와이어 당기기</span>
+      <span><kbd>Space</kbd></span><span>점프 · 와이어에서 도약</span>
+      <span><kbd>E</kbd></span><span>와이어 끊기</span>
+      <span><kbd>H</kbd></span><span>이 안내 닫기</span>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js";
+
+    const root = document.querySelector("#game");
+    const scoreEl = document.querySelector("#score");
+    const speedEl = document.querySelector("#speed");
+    const toast = document.querySelector("#toast");
+    const help = document.querySelector("#help");
+    const loading = document.querySelector("#loading");
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x07121b);
+    scene.fog = new THREE.FogExp2(0x07121b, 0.0022);
+
+    const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 1200);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    root.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0x9bcce2, 0x18202b, 1.8));
+    const moon = new THREE.DirectionalLight(0xb4e4ff, 2.4);
+    moon.position.set(-80, 140, 70);
+    moon.castShadow = true;
+    moon.shadow.mapSize.set(1024, 1024);
+    moon.shadow.camera.left = -110;
+    moon.shadow.camera.right = 110;
+    moon.shadow.camera.top = 110;
+    moon.shadow.camera.bottom = -110;
+    scene.add(moon);
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(900, 900),
+      new THREE.MeshStandardMaterial({ color: 0x101a22, roughness: 0.95 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x101820, roughness: 0.92 });
+    const roadGeo = new THREE.PlaneGeometry(12, 700);
+    const roadGeoAcross = new THREE.PlaneGeometry(700, 12);
+    for (let lane = -4; lane <= 4; lane++) {
+      const vertical = new THREE.Mesh(roadGeo, roadMat);
+      vertical.rotation.x = -Math.PI / 2;
+      vertical.position.set(lane * 70, 0.015, 0);
+      scene.add(vertical);
+      const horizontal = new THREE.Mesh(roadGeoAcross, roadMat);
+      horizontal.rotation.x = -Math.PI / 2;
+      horizontal.position.set(0, 0.016, lane * 70);
+      scene.add(horizontal);
+    }
+
+    const buildingMats = [0x182631, 0x1b2b36, 0x202c38, 0x182a32, 0x222d39]
+      .map(color => new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0.12 }));
+    const buildingGeo = new THREE.BoxGeometry(1, 1, 1);
+    const windowGeo = new THREE.BoxGeometry(2.1, 1.1, 0.12);
+    const windowMat = new THREE.MeshBasicMaterial({ color: 0x64ced5, transparent: true, opacity: 0.42 });
+    const buildings = [];
+    const anchors = [];
+    const windowMatrices = [];
+    const random = (min, max) => min + Math.random() * (max - min);
+
+    for (let gx = -4; gx <= 4; gx++) {
+      for (let gz = -4; gz <= 4; gz++) {
+        if (gx === 0 && gz === 0) continue;
+        const x = gx * 70 + random(-5, 5);
+        const z = gz * 70 + random(-5, 5);
+        const width = random(28, 43);
+        const depth = random(27, 43);
+        const height = random(24, 84);
+        const mesh = new THREE.Mesh(buildingGeo, buildingMats[Math.floor(Math.random() * buildingMats.length)]);
+        mesh.position.set(x, height / 2, z);
+        mesh.scale.set(width, height, depth);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+        buildings.push({ x, z, width, depth, height, mesh });
+
+        const anchor = new THREE.Vector3(x, height + 2.2, z);
+        anchors.push(anchor);
+        for (let y = 5; y < height - 4; y += 7) {
+          for (let offset = -width / 2 + 4; offset < width / 2 - 2; offset += 6) {
+            const front = new THREE.Object3D();
+            front.position.set(x + offset, y, z - depth / 2 - 0.08);
+            front.updateMatrix();
+            windowMatrices.push(front.matrix.clone());
+            const side = new THREE.Object3D();
+            side.position.set(x + width / 2 + 0.08, y, z + offset);
+            side.rotation.y = Math.PI / 2;
+            side.updateMatrix();
+            windowMatrices.push(side.matrix.clone());
+          }
+        }
+      }
+    }
+
+    const windows = new THREE.InstancedMesh(windowGeo, windowMat, windowMatrices.length);
+    windowMatrices.forEach((matrix, i) => windows.setMatrixAt(i, matrix));
+    windows.instanceMatrix.needsUpdate = true;
+    scene.add(windows);
+
+    const anchorGeo = new THREE.OctahedronGeometry(0.85, 0);
+    const anchorMat = new THREE.MeshBasicMaterial({ color: 0x54dce3, wireframe: true });
+    const anchorDots = [];
+    for (const point of anchors) {
+      const marker = new THREE.Mesh(anchorGeo, anchorMat);
+      marker.position.copy(point);
+      marker.userData.anchor = point;
+      scene.add(marker);
+      anchorDots.push(marker);
+    }
+
+    const shardGeo = new THREE.IcosahedronGeometry(1.15, 1);
+    const shardMat = new THREE.MeshStandardMaterial({
+      color: 0xffc46a, emissive: 0xf08025, emissiveIntensity: 1.8, roughness: 0.25, metalness: 0.25
+    });
+    const shards = [];
+    const shuffled = [...buildings].sort(() => Math.random() - 0.5).slice(0, 10);
+    for (const building of shuffled) {
+      const shard = new THREE.Mesh(shardGeo, shardMat);
+      shard.position.set(
+        building.x + random(-building.width * 0.28, building.width * 0.28),
+        building.height + 4,
+        building.z + random(-building.depth * 0.28, building.depth * 0.28)
+      );
+      shard.castShadow = true;
+      shard.userData.collected = false;
+      scene.add(shard);
+      shards.push(shard);
+    }
+
+    const player = new THREE.Group();
+    const suit = new THREE.MeshStandardMaterial({ color: 0x173b46, roughness: 0.52, metalness: 0.25 });
+    const darkSuit = new THREE.MeshStandardMaterial({ color: 0x101e29, roughness: 0.6, metalness: 0.15 });
+    const accent = new THREE.MeshStandardMaterial({ color: 0xffa45d, emissive: 0x51210c, emissiveIntensity: 0.7, roughness: 0.45 });
+    const visor = new THREE.MeshStandardMaterial({ color: 0x92f4f1, emissive: 0x208b93, emissiveIntensity: 1.2, roughness: 0.2 });
+    const sphereGeo = new THREE.SphereGeometry(0.5, 12, 10);
+    const capsuleGeo = new THREE.CapsuleGeometry(0.36, 0.85, 4, 8);
+
+    function part(geometry, material, position, scale = [1, 1, 1]) {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(...position);
+      mesh.scale.set(...scale);
+      mesh.castShadow = true;
+      player.add(mesh);
+      return mesh;
+    }
+
+    part(new THREE.CapsuleGeometry(0.58, 1.05, 5, 10), suit, [0, 2.05, 0]);
+    part(sphereGeo, darkSuit, [0, 3.13, 0], [0.48, 0.53, 0.45]);
+    part(new THREE.BoxGeometry(0.55, 0.13, 0.08), visor, [0, 3.18, -0.405]);
+    part(new THREE.BoxGeometry(0.84, 0.23, 0.66), accent, [0, 2.44, -0.02]);
+    const leftArm = part(capsuleGeo, darkSuit, [-0.74, 1.95, 0], [0.72, 0.76, 0.72]);
+    const rightArm = part(capsuleGeo, darkSuit, [0.74, 1.95, 0], [0.72, 0.76, 0.72]);
+    const leftLeg = part(capsuleGeo, darkSuit, [-0.35, 0.78, 0.03], [0.75, 0.72, 0.75]);
+    const rightLeg = part(capsuleGeo, darkSuit, [0.35, 0.78, 0.03], [0.75, 0.72, 0.75]);
+    part(new THREE.BoxGeometry(0.24, 0.48, 0.28), accent, [-0.45, 1.34, -0.01]);
+    part(new THREE.BoxGeometry(0.24, 0.48, 0.28), accent, [0.45, 1.34, -0.01]);
+    scene.add(player);
+
+    const state = {
+      position: new THREE.Vector3(0, 0, 0),
+      velocity: new THREE.Vector3(),
+      grounded: true,
+      hook: null,
+      ropeLength: 0,
+      yaw: 0,
+      pitch: 0.12,
+      score: 0,
+      paused: false
+    };
+    const keys = new Set();
+    let jumpQueued = false;
+    let dragging = false;
+    let dragMoved = false;
+    let lastPointer = { x: 0, y: 0 };
+    let toastTimer;
+
+    const ropeGeometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+    const rope = new THREE.Line(ropeGeometry, new THREE.LineBasicMaterial({ color: 0xb9fbff }));
+    rope.visible = false;
+    scene.add(rope);
+
+    function announce(message) {
+      toast.textContent = message;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 1900);
+    }
+
+    function fireGrapple() {
+      const look = new THREE.Vector3();
+      camera.getWorldDirection(look);
+      let candidate = null;
+      let best = Infinity;
+      for (const point of anchors) {
+        const offset = point.clone().sub(player.position).add(new THREE.Vector3(0, 2.2, 0));
+        const distance = offset.length();
+        if (distance > 155 || distance < 8) continue;
+        const alignment = offset.normalize().dot(look);
+        if (alignment < 0.68) continue;
+        const rank = distance / alignment;
+        if (rank < best) {
+          best = rank;
+          candidate = point;
+        }
+      }
+      if (!candidate) {
+        announce("조준점을 옥상 표식에 맞춰 보세요");
+        return;
+      }
+      state.hook = candidate;
+      state.ropeLength = Math.max(12, player.position.distanceTo(candidate) * 0.94);
+      announce("와이어 연결");
+    }
+
+    function releaseGrapple(boost = false) {
+      if (!state.hook) return;
+      state.hook = null;
+      rope.visible = false;
+      if (boost) {
+        state.velocity.y = Math.max(state.velocity.y, 7);
+        const forward = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+        state.velocity.addScaledVector(forward, 5);
+      }
+    }
+
+    renderer.domElement.addEventListener("pointerdown", event => {
+      if (event.button !== 0) return;
+      dragging = true;
+      dragMoved = false;
+      lastPointer = { x: event.clientX, y: event.clientY };
+      renderer.domElement.setPointerCapture(event.pointerId);
+    });
+    renderer.domElement.addEventListener("pointerup", () => {
+      dragging = false;
+      if (!dragMoved) fireGrapple();
+    });
+    renderer.domElement.addEventListener("pointermove", event => {
+      if (!dragging) return;
+      const dx = event.clientX - lastPointer.x;
+      const dy = event.clientY - lastPointer.y;
+      if (Math.hypot(dx, dy) > 6) dragMoved = true;
+      state.yaw -= dx * 0.004;
+      state.pitch = THREE.MathUtils.clamp(state.pitch + dy * 0.003, -0.25, 0.7);
+      lastPointer = { x: event.clientX, y: event.clientY };
+    });
+
+    addEventListener("keydown", event => {
+      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) event.preventDefault();
+      keys.add(event.code);
+      if (event.code === "Space" && !event.repeat) jumpQueued = true;
+      if (event.code === "KeyE") releaseGrapple();
+      if (event.code === "KeyH") help.classList.toggle("hidden");
+      if (event.code === "KeyP") {
+        state.paused = !state.paused;
+        announce(state.paused ? "일시 정지" : "계속 진행");
+      }
+    });
+    addEventListener("keyup", event => keys.delete(event.code));
+    addEventListener("blur", () => keys.clear());
+
+    const clock = new THREE.Clock();
+    const cameraTarget = new THREE.Vector3();
+    const desiredCamera = new THREE.Vector3();
+
+    function update(dt, time) {
+      for (const marker of anchorDots) {
+        const distance = player.position.distanceTo(marker.position);
+        marker.visible = distance < 155;
+        if (marker.visible) {
+          const scale = 0.8 + Math.sin(time * 2.5 + marker.position.x) * 0.14;
+          marker.scale.setScalar(scale);
+        }
+      }
+
+      const forward = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+      const right = new THREE.Vector3(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+      const direction = new THREE.Vector3();
+      if (keys.has("KeyW") || keys.has("ArrowUp")) direction.add(forward);
+      if (keys.has("KeyS") || keys.has("ArrowDown")) direction.sub(forward);
+      if (keys.has("KeyD") || keys.has("ArrowRight")) direction.add(right);
+      if (keys.has("KeyA") || keys.has("ArrowLeft")) direction.sub(right);
+      if (direction.lengthSq()) direction.normalize();
+
+      if (jumpQueued) {
+        if (state.hook) releaseGrapple(true);
+        else if (state.grounded) {
+          state.velocity.y = 10.5;
+          state.grounded = false;
+        }
+        jumpQueued = false;
+      }
+
+      const horizontal = new THREE.Vector3(state.velocity.x, 0, state.velocity.z);
+      const acceleration = state.grounded ? 64 : 24;
+      horizontal.addScaledVector(direction, acceleration * dt);
+      const maxSpeed = state.hook ? 34 : (state.grounded ? 19 : 25);
+      if (horizontal.length() > maxSpeed) horizontal.setLength(maxSpeed);
+      if (direction.lengthSq() === 0 && state.grounded) horizontal.multiplyScalar(Math.max(0, 1 - dt * 5));
+      state.velocity.x = horizontal.x;
+      state.velocity.z = horizontal.z;
+      state.velocity.y -= 24 * dt;
+
+      if (state.hook && keys.has("ShiftLeft")) state.ropeLength = Math.max(10, state.ropeLength - 23 * dt);
+      state.position.addScaledVector(state.velocity, dt);
+
+      if (state.hook) {
+        const offset = state.position.clone().sub(state.hook);
+        const distance = offset.length();
+        if (distance > state.ropeLength) {
+          const normal = offset.normalize();
+          state.position.copy(state.hook).addScaledVector(normal, state.ropeLength);
+          const outwardSpeed = state.velocity.dot(normal);
+          if (outwardSpeed > 0) state.velocity.addScaledVector(normal, -outwardSpeed);
+        }
+        const positions = rope.geometry.attributes.position;
+        positions.setXYZ(0, state.hook.x, state.hook.y, state.hook.z);
+        positions.setXYZ(1, state.position.x, state.position.y + 2.2, state.position.z);
+        positions.needsUpdate = true;
+        rope.visible = true;
+      }
+
+      if (state.position.y < 0) {
+        state.position.y = 0;
+        if (state.velocity.y < 0) state.velocity.y = 0;
+        state.grounded = true;
+        if (state.hook) releaseGrapple();
+      } else {
+        state.grounded = false;
+      }
+      if (state.position.length() > 350) {
+        state.position.set(0, 0, 0);
+        state.velocity.set(0, 0, 0);
+        releaseGrapple();
+        announce("도시 경계에서 시작 지점으로 복귀");
+      }
+
+      player.position.copy(state.position);
+      const horizontalSpeed = Math.hypot(state.velocity.x, state.velocity.z);
+      if (horizontalSpeed > 0.7) {
+        player.rotation.y = Math.atan2(-state.velocity.x, -state.velocity.z);
+      } else {
+        player.rotation.y = state.yaw;
+      }
+      const stride = state.grounded ? Math.sin(time * horizontalSpeed * 0.38) * Math.min(0.55, horizontalSpeed * 0.035) : 0.18;
+      leftLeg.rotation.x = stride;
+      rightLeg.rotation.x = -stride;
+      leftArm.rotation.x = -stride;
+      rightArm.rotation.x = stride;
+      if (state.hook) {
+        rightArm.rotation.x = -1.05;
+        rightArm.rotation.z = -0.32;
+      } else {
+        rightArm.rotation.z = 0;
+      }
+
+      for (const shard of shards) {
+        if (shard.userData.collected) continue;
+        shard.rotation.y += dt * 1.1;
+        shard.rotation.x = Math.sin(time * 1.7 + shard.position.z) * 0.14;
+        shard.position.y += Math.sin(time * 2 + shard.position.x) * dt * 0.25;
+        if (player.position.distanceTo(shard.position) < 4.2) {
+          shard.userData.collected = true;
+          shard.visible = false;
+          state.score++;
+          scoreEl.textContent = state.score;
+          announce(state.score === 10 ? "신호 복구 완료 — 도시를 누볐어요!" : "신호 조각 획득!");
+        }
+      }
+
+      cameraTarget.copy(player.position).add(new THREE.Vector3(0, 2.4, 0));
+      const distance = 12 + Math.min(horizontalSpeed * 0.11, 5);
+      desiredCamera.set(
+        player.position.x + Math.sin(state.yaw) * distance,
+        player.position.y + 5.2 + state.pitch * 8,
+        player.position.z + Math.cos(state.yaw) * distance
+      );
+      camera.position.lerp(desiredCamera, 1 - Math.pow(0.0007, dt));
+      camera.lookAt(cameraTarget);
+      speedEl.textContent = String(Math.round(state.velocity.length() * 3.6)).padStart(3, "0");
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.035);
+      const time = clock.elapsedTime;
+      if (!state.paused) update(dt, time);
+      renderer.render(scene, camera);
+    }
+
+    addEventListener("resize", () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    camera.position.set(0, 6, 12);
+    camera.lookAt(0, 2, 0);
+    loading.classList.add("done");
+    setTimeout(() => loading.remove(), 600);
+    animate();
+  </script>
+</body>
+</html>
